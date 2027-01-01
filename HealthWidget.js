@@ -411,7 +411,13 @@ function mergeHealthData(target, src) {
 async function loadHealthData(settings) {
   const cfg = settings || loadSettings();
   const now = new Date();
-  const fm = FileManager.iCloud();
+  let fm = null;
+  try {
+    fm = FileManager.iCloud();
+    if (!fm || typeof fm.documentsDirectory !== "function") fm = FileManager.local();
+  } catch (_) {
+    fm = FileManager.local();
+  }
   const docs = fm.documentsDirectory();
   const result = {
     steps: null, sleepHours: null, sleepBreakdown: null,
@@ -978,13 +984,14 @@ async function runAppMode(settings) {
     await presentFallbackNotice(e);
     return;
   }
-  if (ctx.saved) {
-    try {
-      const latest = loadSettings();
-      const data = await reloadDataWithSettings(latest);
-      const preview = buildWidgetObject("medium", data, latest);
-      if (typeof preview.presentMedium === "function") await preview.presentMedium();
-    } catch (_) {}
+  // 设置页关闭后，展示一张原生小组件预览（与天气小组件一致的“所见即所得”体验）
+  try {
+    const latest = loadSettings();
+    const data = await reloadDataWithSettings(latest);
+    const preview = buildWidgetObject("medium", data, latest);
+    if (typeof preview.presentMedium === "function") await preview.presentMedium();
+  } catch (e) {
+    console.error("[HealthWidget] preview failed:", e);
   }
 }
 
@@ -1035,9 +1042,17 @@ async function main() {
 }
 
 function shouldAutoRunScript() {
-  if (typeof process !== "undefined" && process.versions && process.versions.node) return false;
-  if (typeof module !== "undefined" && module && module.exports) return false;
-  return typeof Script !== "undefined";
+  if (typeof Script === "undefined") return false;
+  const isNodeProcess = typeof process !== "undefined" && Boolean(process.versions && process.versions.node);
+  const hasModule = typeof module !== "undefined" && !!module && !!module.exports;
+  if (isNodeProcess && hasModule) return false;
+  // Scriptable 主脚本环境里也可能存在全局 module（用于 importModule），
+  // 因此不能仅凭 module.exports 就跳过自动运行，需要再比较模块文件名与当前脚本名。
+  const moduleFilename = typeof module !== "undefined" && module && module.filename ? String(module.filename) : "";
+  const scriptName = typeof Script.name === "function" ? String(Script.name() || "") : "";
+  if (!moduleFilename || !scriptName) return true;
+  const stem = moduleFilename.split("/").pop().replace(/\.js$/i, "");
+  return stem === scriptName;
 }
 
 if (typeof module !== "undefined" && module && module.exports) {
@@ -1063,12 +1078,20 @@ if (typeof module !== "undefined" && module && module.exports) {
 }
 
 if (shouldAutoRunScript()) {
-  globalThis.__HEALTH_MAIN_PROMISE__ = main().catch(function (err) {
+  globalThis.__HEALTH_MAIN_PROMISE__ = main().catch(async function (err) {
     console.error("[HealthWidget] Unhandled error:", err);
     try {
-      if (typeof config !== "undefined" && config.runsInWidget) Script.setWidget(buildFatalWidget(err));
-      Script.complete();
+      if (typeof config !== "undefined" && config.runsInWidget) {
+        Script.setWidget(buildFatalWidget(err));
+      } else {
+        const a = new Alert();
+        a.title = "健康小组件运行失败";
+        a.message = String((err && (err.stack || err.message)) || err || "未知错误");
+        a.addAction("知道了");
+        await a.presentAlert();
+      }
     } catch (_) {}
+    try { Script.complete(); } catch (_) {}
   });
 }
 

@@ -2,7 +2,7 @@
 
 <h1>健康小组件 · Health Widget</h1>
 
-<p>记录并展示每日步数与睡眠时长的 iOS Scriptable 小组件 · 纸纹质感 · 13 套主题 · 自绘矢量图标 · 离线可视化设置页</p>
+<p>记录并展示每日步数与睡眠时长的 iOS Scriptable 健康小组件 · 纸纹质感 · 13 套主题 · 自绘矢量图标 · 离线可视化设置页</p>
 
 <p>
   <a href="./LICENSE"><kbd>License · CC BY-NC-SA 4.0</kbd></a>
